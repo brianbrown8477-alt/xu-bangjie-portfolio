@@ -1,11 +1,12 @@
-const CACHE = 'xbj-portfolio-shell-v27';
+const CACHE = 'xbj-portfolio-shell-v29';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=sequence-3',
+  './styles.css?v=sequence-5',
   './assets.js?v=sequence-2',
   './vendor/anime-4.5.0.umd.min.js',
-  './app.js?v=sequence-3'
+  './chapter-objects.js?v=sequence-5',
+  './app.js?v=sequence-5'
 ];
 
 self.addEventListener('install', event => {

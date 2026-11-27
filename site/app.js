@@ -228,7 +228,14 @@ function renderVideoCollections(items, container) {
       $('p', card).textContent = item.type;
       $('time', card).textContent = timecode(item.duration);
       const frame = $('.media-frame', card);
-      if (item.width > 0 && item.height > 0) frame.style.setProperty('--video-ratio', `${item.width} / ${item.height}`);
+      if (item.width > 0 && item.height > 0) {
+        if (orientation === 'portrait') {
+          const ratioError = Math.abs(item.width / item.height / (9 / 16) - 1);
+          frame.classList.toggle('is-matted', ratioError > .025);
+        } else {
+          frame.style.setProperty('--video-ratio', `${item.width} / ${item.height}`);
+        }
+      }
       createPlayer(frame, item);
       grid.append(card);
     }
@@ -631,6 +638,7 @@ async function init() {
   setupViewer();
   setupCopy();
   setupPointerLight();
+  window.setupChapterObjects?.(reducedMotion);
   const syncNavigation = setupNavigation();
   const reel = $('#hero-media');
   try {
@@ -660,7 +668,7 @@ async function init() {
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-3').catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-5').catch(() => {}));
 }
 
 init();
