@@ -689,6 +689,11 @@
   ],
   "brand_ip": [
     {
+      "src": "media/brand-ip/04.webp",
+      "title": "卡通 3D 渲染",
+      "featured": true
+    },
+    {
       "src": "media/brand-ip/01.webp",
       "title": "IP形象-04"
     },
@@ -699,10 +704,6 @@
     {
       "src": "media/brand-ip/03.webp",
       "title": "IP形象-06"
-    },
-    {
-      "src": "media/brand-ip/04.webp",
-      "title": "桌面"
     }
   ]
 }

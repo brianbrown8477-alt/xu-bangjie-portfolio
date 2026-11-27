@@ -1,881 +1,666 @@
-const state = { manifest: null, viewerGroup: null, viewerIndex: 0 };
 const $ = (selector, scope = document) => scope.querySelector(selector);
 const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const videos = [];
+const beat = { control: 240, reveal: 620, opener: 880, stagger: 105, ease: 'cubicBezier(.22, 1, .36, 1)' };
+const runningMotion = new Set();
 
-function formatDuration(seconds = 0) {
-  const minutes = Math.floor(seconds / 60);
-  const rest = Math.round(seconds % 60).toString().padStart(2, '0');
-  return `${minutes}:${rest}`;
-}
-
-function iconFor(video) { return video.muted ? '⌁' : '◉'; }
-
-function silenceOthers(except) {
-  $$('video').forEach(video => {
-    if (video !== except) video.muted = true;
+function runMotion(build) {
+  const anime = window.anime;
+  if (!anime || reducedMotion.matches || document.hidden) return;
+  const sequence = anime.createTimeline({
+    autoplay: false,
+    defaults: { ease: beat.ease },
+    onComplete: () => settleMotion(sequence),
   });
-  $$('.sound-control, .sound-toggle').forEach(button => {
-    const video = document.getElementById(button.dataset.soundTarget || '');
-    if (video && video !== except) {
-      $('.sound-label', button).textContent = '开启声音';
-      const icon = $('.sound-icon', button);
-      if (icon) icon.textContent = '⌁';
-      button.setAttribute('aria-label', '开启声音');
-    }
-  });
+  build(sequence, anime);
+  runningMotion.add(sequence);
+  sequence.play();
+  return sequence;
 }
 
-function bindSoundButton(button) {
-  button.addEventListener('click', async event => {
-    event.stopPropagation();
-    const video = document.getElementById(button.dataset.soundTarget);
-    if (!video) return;
-    if (!video.getAttribute('src') && video.dataset.src) {
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
-    }
-    const enable = video.muted;
-    if (enable) silenceOthers(video);
-    video.muted = !enable;
-    if (video.paused) {
-      try { await video.play(); } catch (_) {}
-    }
-    const label = $('.sound-label', button);
-    if (label) label.textContent = enable ? '关闭声音' : '开启声音';
-    const icon = $('.sound-icon', button);
-    if (icon) icon.textContent = iconFor(video);
-    button.setAttribute('aria-label', enable ? '关闭声音' : '开启声音');
-  });
+function settleMotion(sequence) {
+  if (runningMotion.delete(sequence)) sequence.revert();
 }
 
-function createHero(item) {
-  if (!item) return;
-  const video = document.createElement('video');
-  video.id = 'hero-video';
-  video.src = item.src;
-  video.poster = item.poster;
-  video.autoplay = true;
-  video.loop = true;
-  video.muted = true;
-  video.playsInline = true;
-  video.setAttribute('aria-label', '2026 作品集封面视频');
-  $('#hero-media').prepend(video);
-  bindSoundButton($('.sound-toggle'));
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) runningMotion.forEach(settleMotion);
+});
+
+const symbols = {
+  play: '<path d="m8 5 12 7-12 7V5Z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M9 5v14M15 5v14" stroke-width="2.6"/>',
+  mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5"/>',
+  sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/>',
+  fullscreen: '<path d="M9 5H5v4m10-4h4v4M9 19H5v-4m10 4h4v-4"/>',
+  exitFullscreen: '<path d="M5 9h4V5m10 4h-4V5M5 15h4v4m10-4h-4v4"/>',
+};
+
+function icon(button, symbol) {
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${symbols[symbol]}</svg>`;
 }
 
-function createVideoCard(item, index) {
-  const article = document.createElement('article');
-  article.className = 'video-card';
-  const id = `work-video-${index}`;
-  article.innerHTML = `
-    <div class="video-frame">
-      <video id="${id}" preload="none" muted loop playsinline poster="${item.poster}" data-src="${item.src}" aria-label="${item.title}"></video>
-      <div class="video-controls">
-        <button class="round-control play-control" type="button" aria-label="播放 ${item.title}">▶</button>
-        ${item.audio ? `<button class="round-control sound-control" type="button" data-sound-target="${id}" aria-label="开启声音"><span class="sound-icon">⌁</span><span class="sound-label">开启声音</span></button>` : '<span></span>'}
-      </div>
-    </div>
-    <div class="video-meta"><div><h3>${item.title}</h3><p>${item.type}</p></div><time>${formatDuration(item.duration)}</time></div>`;
-  const video = $('video', article);
-  video.addEventListener('loadedmetadata', () => article.classList.toggle('landscape', video.videoWidth > video.videoHeight));
-  const frame = $('.video-frame', article);
-  const play = $('.play-control', article);
-  const ensureVideoLoaded = () => {
-    if (!video.getAttribute('src') && video.dataset.src) {
-      video.src = video.dataset.src;
-      video.load();
-    }
-  };
-  const togglePlayback = async () => {
-    ensureVideoLoaded();
-    if (video.paused) { try { await video.play(); play.textContent = 'Ⅱ'; frame.classList.add('is-playing'); } catch (_) {} }
-    else { video.pause(); play.textContent = '▶'; frame.classList.remove('is-playing'); }
-  };
-  play.addEventListener('click', togglePlayback);
-  frame.addEventListener('dblclick', togglePlayback);
-  const sound = $('.sound-control', article);
-  if (sound) bindSoundButton(sound);
-  return article;
+function makeButton(className, label, text = '') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.textContent = text;
+  return button;
 }
 
-function renderVideos(items, target, offset) {
-  const fragment = document.createDocumentFragment();
-  items.forEach((item, index) => fragment.append(createVideoCard(item, offset + index)));
-  target.replaceChildren(fragment);
+function timecode(seconds) {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function createShopCard(group, groupIndex) {
-  const article = document.createElement('article');
-  article.className = 'shop-card';
-  article.tabIndex = 0;
-  const mid = (group.images.length - 1) / 2;
-  article.innerHTML = `<div class="shop-meta"><div><h3>${group.title}</h3><p>${group.type}</p></div><span class="shop-count">${group.images.length.toString().padStart(2, '0')} 张</span></div><div class="image-stack" role="group" aria-label="${group.title} 图片组"></div>`;
-  const stack = $('.image-stack', article);
-  group.images.forEach((image, imageIndex) => {
-    const img = document.createElement('img');
-    img.className = 'stack-image';
-    img.src = image.src;
-    img.alt = `${group.title} · ${image.title}`;
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.style.setProperty('--i', imageIndex);
-    img.style.setProperty('--mid', mid);
-    img.style.setProperty('--offset', imageIndex - mid);
-    img.style.zIndex = imageIndex + 1;
-    img.addEventListener('click', event => { event.stopPropagation(); openViewer(group, imageIndex); });
-    stack.append(img);
-  });
-  article.addEventListener('click', () => article.classList.toggle('is-expanded'));
-  article.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); article.classList.toggle('is-expanded'); }
-  });
-  return article;
-}
-
-function renderShop(groups) {
-  const fragment = document.createDocumentFragment();
-  groups.forEach((group, index) => fragment.append(createShopCard(group, index)));
-  $('#shop-grid').replaceChildren(fragment);
-}
-
-function updateViewer() {
-  const item = state.viewerGroup.images[state.viewerIndex];
-  const viewer = $('#image-viewer');
-  $('img', viewer).src = item.src;
-  $('img', viewer).alt = `${state.viewerGroup.title} · ${item.title}`;
-  $('figcaption', viewer).textContent = `${state.viewerGroup.title} · ${item.title}`;
-  $('.viewer-count', viewer).textContent = `${state.viewerIndex + 1} / ${state.viewerGroup.images.length}`;
-}
-
-function openViewer(group, index) {
-  state.viewerGroup = group; state.viewerIndex = index; updateViewer(); $('#image-viewer').showModal();
-}
-
-function shiftViewer(delta) {
-  const count = state.viewerGroup?.images.length || 0;
-  if (!count) return;
-  state.viewerIndex = (state.viewerIndex + delta + count) % count; updateViewer();
-}
-
-function setupViewer() {
-  const viewer = $('#image-viewer');
-  $('.viewer-close', viewer).addEventListener('click', () => viewer.close());
-  $('.viewer-prev', viewer).addEventListener('click', () => shiftViewer(-1));
-  $('.viewer-next', viewer).addEventListener('click', () => shiftViewer(1));
-  viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
-  document.addEventListener('keydown', event => {
-    if (!viewer.open) return;
-    if (event.key === 'ArrowLeft') shiftViewer(-1);
-    if (event.key === 'ArrowRight') shiftViewer(1);
-  });
-}
-
-function setupLazyVideos() {
-  const videos = $$('video[data-src]');
-  // On phones, keep posters visible but wait for an explicit play tap before
-  // requesting the video bytes.
-  if (useMobileMedia()) return;
-
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-    const video = entry.target;
-    if (entry.isIntersecting && !video.getAttribute('src')) {
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
-    }
-    if (!entry.isIntersecting && !video.paused) video.pause();
-  }), { rootMargin: '280px 0px', threshold: .01 });
-  videos.forEach(video => observer.observe(video));
-}
-
-function setupTheme() {
-  const toggle = $('#theme-toggle');
-  document.documentElement.dataset.theme = 'dark';
-  toggle.addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.theme = next;
-  });
-}
-
-function setupNav() {
-  const links = $$('.topbar nav a');
-  const menu = $('#mobile-menu');
-  const topbar = $('.topbar');
-  menu.addEventListener('click', () => {
-    const open = topbar.classList.toggle('mobile-open');
-    menu.setAttribute('aria-expanded', String(open));
-    menu.setAttribute('aria-label', open ? '收起导航' : '展开导航');
-  });
-  links.forEach(link => link.addEventListener('click', () => {
-    topbar.classList.remove('mobile-open');
-    menu.setAttribute('aria-expanded', 'false');
-  }));
-  const sections = links.map(link => $(link.getAttribute('href'))).filter(Boolean);
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-    if (!entry.isIntersecting) return;
-    links.forEach(link => link.classList.toggle('active', link.getAttribute('href') === `#${entry.target.id}`));
-  }), { rootMargin: '-35% 0px -60%', threshold: 0 });
-  sections.forEach(section => observer.observe(section));
-}
-
-function setupCopy() {
-  $('.copy-wechat').addEventListener('click', async event => {
-    await navigator.clipboard.writeText(event.currentTarget.dataset.copy);
-    const toast = $('.toast'); toast.textContent = '微信号已复制'; toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 1800);
-  });
-}
-
-async function init() {
-  setupTheme(); setupViewer(); setupNav(); setupCopy();
-  try {
-    state.manifest = window.__PORTFOLIO_ASSETS__ || null;
-    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    const mobileOrConstrained = window.matchMedia('(max-width: 720px)').matches
-      || connection?.saveData
-      || /(^|-)2g$/.test(connection?.effectiveType || '');
-    // Keep the existing desktop request path. Phones rely on the already-loaded
-    // assets.js manifest unless the fallback is needed.
-    if (!mobileOrConstrained || !state.manifest) {
-      try {
-        const response = await fetch('assets.json', { cache: mobileOrConstrained ? 'force-cache' : 'no-store' });
-        if (response.ok) state.manifest = await response.json();
-      } catch (_) {}
-    }
-    if (!state.manifest) throw new Error('assets manifest unavailable');
-    createHero(state.manifest.hero);
-    renderVideos(state.manifest.aigc, $('#aigc-grid'), 0);
-    renderVideos(state.manifest.three_d, $('#three-d-grid'), 100);
-    renderShop(state.manifest.shop);
-    renderBrand(state.manifest.brand_ip || [], $('#brand-grid'));
-    setupLazyVideos();
-  } catch (error) {
-    console.error(error);
-    $$('.video-grid, .shop-grid').forEach(grid => grid.innerHTML = '<div class="loading">作品载入失败，请刷新页面重试。</div>');
-  }
-}
-
-/* Revised media presentation: the cover is an explicit right-hand video card,
-   work videos autoplay on pointer hover, and shop images open into a tidy grid. */
-function useMobileMedia() {
-  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+function preferSmallMedia() {
+  const connection = navigator.connection;
   return new URLSearchParams(location.search).get('mobile') === '1'
     || navigator.userAgentData?.mobile === true
     || /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent)
-    || window.matchMedia('(max-width: 720px)').matches
+    || matchMedia('(max-width: 720px)').matches
     || connection?.saveData
     || /(^|-)2g$/.test(connection?.effectiveType || '');
 }
 
-function mobileMediaPath(path) {
-  const mobile = path?.replace(/^media\//, 'media/mobile/');
-  return mobile?.endsWith('.mp4')
-    ? `https://cdn.jsdmirror.com/gh/brianbrown8477-alt/xu-bangjie-portfolio@0a98176/site/${mobile}?v=half1`
-    : mobile;
+function localAsset(path) {
+  return preferSmallMedia() ? path.replace(/^media\//, 'media/mobile/') : path;
 }
 
-function mobileMediaFallback(path) {
-  return path?.replace(/^media\//, 'media/mobile/');
-}
-
-function attachVideoControls(container, video) {
-  const play = $('.play-control', container);
-  const fullscreen = $('.fullscreen-control', container);
-  const frame = container.classList.contains('video-frame') ? container : $('.video-frame', container) || container;
-  const ensureLoaded = () => {
-    if (!video.getAttribute('src')) {
-      if (video.dataset.poster && !video.poster) video.poster = video.dataset.poster;
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
-      return true;
-    }
-    return false;
-  };
-  const syncPlayState = () => {
-    if (!play) return;
-    play.textContent = video.paused ? '▶' : 'Ⅱ';
-    frame.classList.toggle('is-playing', !video.paused);
-  };
-  const pauseOthers = () => $$('video').forEach(other => { if (other !== video) other.pause(); });
-  const togglePlayback = async event => {
-    event?.stopPropagation();
-    const startedLoading = ensureLoaded();
-    if (video.paused) {
-      pauseOthers();
-      if (play) {
-        play.classList.add('is-loading');
-        play.textContent = '…';
-        play.disabled = true;
-      }
-      try {
-        await video.play();
-      } catch (_) {
-        if (startedLoading || video.readyState < 3) {
-          await new Promise(resolve => {
-            const done = () => resolve();
-            video.addEventListener('canplay', done, { once: true });
-            setTimeout(done, 5000);
-          });
-          try { await video.play(); } catch (_) {}
-        }
-      } finally {
-        if (play) {
-          play.classList.remove('is-loading');
-          play.disabled = false;
-        }
-      }
-    } else video.pause();
-    syncPlayState();
-  };
-  play?.addEventListener('click', togglePlayback);
-  video.addEventListener('play', syncPlayState);
-  video.addEventListener('pause', syncPlayState);
-  if (!useMobileMedia() && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    frame.addEventListener('mouseenter', async () => { ensureLoaded(); pauseOthers(); try { await video.play(); } catch (_) {} });
-    frame.addEventListener('mouseleave', () => video.pause());
+function videoSources(path) {
+  const local = localAsset(path);
+  if (local !== path && location.hostname.endsWith('.github.io')) {
+    return [`https://cdn.jsdmirror.com/gh/brianbrown8477-alt/xu-bangjie-portfolio@0a98176/site/${local}?v=half1`, local, path];
   }
-  fullscreen?.addEventListener('click', async event => {
-    event.stopPropagation(); ensureLoaded();
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (video.requestFullscreen) await video.requestFullscreen();
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-    } catch (_) {}
-  });
-  const sound = $('.sound-control', container);
-  if (sound) bindSoundButton(sound);
+  return local === path ? [path] : [local, path];
 }
 
-function createHero(item) {
-  if (!item) return;
+function normalImage(img, path, fullSize = false) {
+  img.src = fullSize ? path : localAsset(path);
+  img.onerror = () => {
+    img.onerror = null;
+    if (!img.getAttribute('src') || img.getAttribute('src') === path) return;
+    img.src = path;
+  };
+}
+
+function createPlayer(frame, item, featured = false) {
   const video = document.createElement('video');
-  video.id = 'hero-video';
-  video.className = 'hero-cover-video';
-  video.preload = 'none';
-  video.dataset.src = item.src;
-  video.dataset.mobileSrc = mobileMediaPath(item.src);
-  video.dataset.fallbackSrc = mobileMediaFallback(item.src);
-  video.poster = useMobileMedia() ? mobileMediaPath(item.poster) : item.poster;
-  video.loop = true;
+  const getSources = () => featured ? [`${item.src}?v=1080`] : videoSources(item.src);
+  video.poster = featured ? `${item.poster}?v=1080` : localAsset(item.poster);
+  video.setAttribute('aria-label', item.title);
   video.muted = true;
   video.playsInline = true;
-  video.setAttribute('aria-label', '2026 作品集封面视频');
-  const coverCard = document.createElement('div');
-  coverCard.className = 'hero-cover-card glass';
-  coverCard.innerHTML = `
-    ${item.audio ? '<button class="round-control sound-control video-sound-control" type="button" data-sound-target="hero-video" aria-label="开启声音"><span class="sound-icon">⌁</span><span class="sound-label">开启声音</span></button>' : ''}
-    <div class="video-controls hero-video-controls">
-      <button class="round-control play-control" type="button" aria-label="播放封面视频">▶</button>
-      <button class="round-control fullscreen-control" type="button" aria-label="全屏播放封面视频">⛶</button>
-    </div>`;
-  coverCard.prepend(video);
-  $('#hero-media').append(coverCard);
-  attachVideoControls(coverCard, video);
-}
+  video.preload = 'none';
+  video.loop = true;
+  if (featured) video.id = 'hero-video';
 
-function createVideoCard(item, index) {
-  const article = document.createElement('article');
-  article.className = 'video-card';
-  const id = `work-video-${index}`;
-  article.innerHTML = `
-    <div class="video-frame">
-      <video id="${id}" preload="none" muted loop playsinline poster="${useMobileMedia() ? mobileMediaPath(item.poster) : item.poster}" data-src="${item.src}" data-mobile-src="${mobileMediaPath(item.src)}" aria-label="${item.title}"></video>
-      ${item.audio ? `<button class="round-control sound-control video-sound-control" type="button" data-sound-target="${id}" aria-label="开启声音"><span class="sound-icon">⌁</span><span class="sound-label">开启声音</span></button>` : ''}
-      <div class="video-controls">
-        <button class="round-control play-control" type="button" aria-label="播放 ${item.title}">▶</button>
-        <button class="round-control fullscreen-control" type="button" aria-label="全屏播放 ${item.title}">⛶</button>
-      </div>
-    </div>
-    <div class="video-meta"><div><h3>${item.title}</h3><p>${item.type}</p></div><time>${formatDuration(item.duration)}</time></div>`;
-  const video = $('video', article);
-  const frame = $('.video-frame', article);
-  const play = $('.play-control', article);
-  const ensureLoaded = () => {
-    if (!video.getAttribute('src') && video.dataset.src) {
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
-    }
-  };
-  const pauseOthers = () => $$('video').forEach(other => { if (other !== video) other.pause(); });
-  const playVideo = async () => {
-    ensureLoaded(); pauseOthers();
-    try { await video.play(); play.textContent = 'Ⅱ'; frame.classList.add('is-playing'); } catch (_) {}
-  };
-  const pauseVideo = () => { video.pause(); play.textContent = '▶'; frame.classList.remove('is-playing'); };
-  play.addEventListener('click', async event => { event.stopPropagation(); if (video.paused) await playVideo(); else pauseVideo(); });
-  frame.addEventListener('mouseenter', playVideo);
-  frame.addEventListener('mouseleave', pauseVideo);
-  const fullscreen = $('.fullscreen-control', article);
-  fullscreen.addEventListener('click', async event => {
-    event.stopPropagation(); ensureLoaded();
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (video.requestFullscreen) await video.requestFullscreen();
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-    } catch (_) {}
-  });
-  const sound = $('.sound-control', article);
-  if (sound) bindSoundButton(sound);
-  return article;
-}
-
-function createShopCard(group, groupIndex) {
-  const article = document.createElement('article');
-  article.className = 'shop-card';
-  article.tabIndex = 0;
-  const columns = 5;
-  const rows = Math.ceil(group.images.length / columns);
-  const centerCol = (Math.min(group.images.length, columns) - 1) / 2;
-  const centerRow = (rows - 1) / 2;
-  article.innerHTML = `<div class="shop-meta"><div><h3>${group.title}</h3><p>${group.type}</p></div><span class="shop-count">${group.images.length.toString().padStart(2, '0')} 张</span></div><div class="image-stack" role="group" aria-label="${group.title} 图片组"></div>`;
-  const stack = $('.image-stack', article);
-  group.images.forEach((image, imageIndex) => {
-    const img = document.createElement('img');
-    img.className = 'stack-image';
-    img.src = image.src;
-    img.alt = `${group.title} · ${image.title}`;
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.style.setProperty('--i', imageIndex);
-    img.style.setProperty('--offset', imageIndex - (group.images.length - 1) / 2);
-    img.style.setProperty('--col', imageIndex % columns);
-    img.style.setProperty('--row', Math.floor(imageIndex / columns));
-    img.style.setProperty('--center-col', centerCol);
-    img.style.setProperty('--center-row', centerRow);
-    img.style.zIndex = imageIndex + 1;
-    img.addEventListener('click', event => { event.stopPropagation(); openViewer(group, imageIndex); });
-    stack.append(img);
-  });
-  article.addEventListener('click', () => article.classList.toggle('is-expanded'));
-  article.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); article.classList.toggle('is-expanded'); }
-  });
-  return article;
-}
-
-/* Orientation-aware collection and the automatic e-commerce carousel. */
-function createVideoCard(item, index) {
-  const article = document.createElement('article');
-  article.className = `video-card ${item.orientation || 'landscape'}`;
-  const id = `work-video-${index}`;
-  article.innerHTML = `
-    <div class="video-frame">
-      <video id="${id}" preload="none" muted loop playsinline poster="${item.poster}" data-src="${item.src}" aria-label="${item.title}"></video>
-      <div class="video-controls">
-        <button class="round-control play-control" type="button" aria-label="播放 ${item.title}">▶</button>
-        ${item.audio ? `<button class="round-control sound-control" type="button" data-sound-target="${id}" aria-label="开启声音"><span class="sound-icon">⌁</span><span class="sound-label">开启声音</span></button>` : '<span></span>'}
-        <button class="round-control fullscreen-control" type="button" aria-label="全屏播放 ${item.title}">⛶</button>
-      </div>
-    </div>
-    <div class="video-meta"><div><h3>${item.title}</h3><p>${item.type}</p></div><time>${formatDuration(item.duration)}</time></div>`;
-  const video = $('video', article);
-  attachVideoControls($('.video-frame', article), video);
-  return article;
-}
-
-function renderVideos(items, target, offset) {
-  const fragment = document.createDocumentFragment();
-  [['portrait', '竖屏作品', 'PORTRAIT / 9:16'], ['landscape', '横屏作品', 'LANDSCAPE / 16:9']].forEach(([orientation, label, meta]) => {
-    const groupItems = items.filter(item => (item.orientation || 'landscape') === orientation);
-    if (!groupItems.length) return;
-    const group = document.createElement('section');
-    group.className = `video-subsection ${orientation}-group`;
-    group.innerHTML = `<div class="video-subheading"><strong>${label}</strong><span>${meta} · ${groupItems.length.toString().padStart(2, '0')} WORKS</span></div><div class="video-grid"></div>`;
-    const grid = $('.video-grid', group);
-    groupItems.forEach((item, index) => grid.append(createVideoCard(item, offset + index + (orientation === 'landscape' ? 50 : 0))));
-    fragment.append(group);
-  });
-  target.replaceChildren(fragment);
-}
-
-function createShopCard(group, groupIndex) {
-  const article = document.createElement('article');
-  article.className = 'shop-card';
-  article.tabIndex = 0;
-  article.innerHTML = `<div class="shop-meta"><div><h3>${group.title}</h3><p>${group.type}</p></div><span class="shop-count">${group.images.length.toString().padStart(2, '0')} 张</span></div><div class="shop-carousel" role="region" aria-label="${group.title} 自动轮播"></div>`;
-  const carousel = $('.shop-carousel', article);
-  const mobile = useMobileMedia();
-  const slides = group.images.map((image, imageIndex) => {
-    const img = document.createElement('img');
-    img.className = `carousel-slide${imageIndex === 0 ? ' is-active' : ''}`;
-    const source = mobile ? mobileMediaPath(image.src) : image.src;
-    if (!mobile || imageIndex === 0) img.src = source;
-    else img.dataset.src = source;
-    img.alt = `${group.title} · ${image.title}`; img.loading = 'lazy'; img.decoding = 'async';
-    img.addEventListener('click', event => { event.stopPropagation(); openViewer(group, imageIndex); });
-    carousel.append(img); return img;
-  });
+  const play = makeButton('media-button play-control', '播放');
+  const mute = item.audio ? makeButton('media-button mute-control', '声音') : null;
+  const fullscreen = makeButton('media-button fullscreen-control', '全屏');
   const controls = document.createElement('div');
-  controls.className = 'carousel-controls';
-  controls.innerHTML = `<button class="carousel-arrow carousel-prev" type="button" aria-label="上一张">‹</button><div class="carousel-dots"></div><button class="carousel-arrow carousel-next" type="button" aria-label="下一张">›</button>`;
-  carousel.append(controls);
-  const dots = $('.carousel-dots', controls);
-  let active = 0; let timer;
-  const setActive = next => {
-    active = (next + slides.length) % slides.length;
-    if (!slides[active].src && slides[active].dataset.src) slides[active].src = slides[active].dataset.src;
-    slides.forEach((slide, index) => slide.classList.toggle('is-active', index === active));
-    $$('.carousel-dot', dots).forEach((dot, index) => dot.classList.toggle('is-active', index === active));
-  };
-  slides.forEach((_, index) => { const dot = document.createElement('button'); dot.className = `carousel-dot${index === 0 ? ' is-active' : ''}`; dot.type = 'button'; dot.setAttribute('aria-label', `查看第 ${index + 1} 张`); dot.addEventListener('click', event => { event.stopPropagation(); setActive(index); }); dots.append(dot); });
-  $('.carousel-prev', controls).addEventListener('click', event => { event.stopPropagation(); setActive(active - 1); });
-  $('.carousel-next', controls).addEventListener('click', event => { event.stopPropagation(); setActive(active + 1); });
-  const start = () => { clearInterval(timer); if (!mobile) timer = setInterval(() => setActive(active + 1), 3600); };
-  const stop = () => clearInterval(timer);
-  article.addEventListener('mouseenter', stop); article.addEventListener('mouseleave', start); article.addEventListener('focusin', stop); article.addEventListener('focusout', start);
-  let touchStartX = 0;
-  carousel.addEventListener('pointerdown', event => { touchStartX = event.clientX; }, { passive: true });
-  carousel.addEventListener('pointerup', event => { const delta = event.clientX - touchStartX; if (Math.abs(delta) > 34) setActive(active + (delta < 0 ? 1 : -1)); }, { passive: true });
-  start();
-  return article;
-}
+  controls.className = 'media-controls';
+  if (mute) controls.append(mute);
+  controls.append(fullscreen);
+  const status = document.createElement('span');
+  status.className = 'video-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  frame.append(video, play, controls, status);
 
-function renderBrand(images, target) {
-  if (!images.length) { target.innerHTML = '<div class="loading">品牌作品载入中</div>'; return; }
-  target.innerHTML = `<div class="brand-main"><img alt=""><div class="brand-caption"><span>SKYWORTH / CHARACTER SYSTEM</span><strong></strong></div></div><div class="brand-thumbs" role="list"></div>`;
-  const main = $('.brand-main img', target);
-  const title = $('.brand-caption strong', target);
-  const thumbs = $('.brand-thumbs', target);
-  let active = images.length - 1;
-  const select = index => {
-    active = index;
-    main.src = images[index].src;
-    main.alt = `创维 IP · ${images[index].title}`;
-    title.textContent = images[index].title;
-    $$('.brand-thumb', thumbs).forEach((button, buttonIndex) => button.classList.toggle('is-active', buttonIndex === index));
-  };
-  images.forEach((image, index) => {
-    const button = document.createElement('button');
-    button.className = `brand-thumb${index === images.length - 1 ? ' is-active' : ''}`;
-    button.type = 'button'; button.setAttribute('role', 'listitem'); button.setAttribute('aria-label', `查看 ${image.title}`);
-    button.innerHTML = `<img src="${image.src}" alt="${image.title}" loading="lazy"><span>${String(index + 1).padStart(2, '0')}</span>`;
-    button.addEventListener('click', () => select(index));
-    thumbs.append(button);
-  });
-  main.addEventListener('click', () => openViewer({ title: '创维 IP 视觉', images }, active));
-  select(active);
-}
+  let sources = getSources();
+  let sourceIndex = 0;
+  let requested = false;
+  let generation = 0;
+  let loadingTimeout;
 
-function renderBrand(images, target) {
-  if (!images.length) { target.innerHTML = '<div class="loading">品牌作品载入中</div>'; return; }
-  const ordered = images.map((image, index) => ({ ...image, index })).sort((a, b) => Number(b.title.includes('桌面')) - Number(a.title.includes('桌面')));
-  target.innerHTML = '<div class="brand-collage" role="list"></div>';
-  const collage = $('.brand-collage', target);
-  ordered.forEach((image, visualIndex) => {
-    const tile = document.createElement('button');
-    tile.type = 'button'; tile.className = `brand-tile brand-tile-${visualIndex}${visualIndex === 0 ? ' is-render' : ''}`;
-    tile.setAttribute('role', 'listitem'); tile.setAttribute('aria-label', `查看创维 IP ${image.title}`);
-    tile.innerHTML = `<img src="${useMobileMedia() ? mobileMediaPath(image.src) : image.src}" alt="创维 IP · ${image.title}" loading="lazy"><span>${visualIndex === 0 ? 'SKYWORTH IP / 3D CHARACTER' : `CHARACTER STUDY 0${visualIndex}`}</span>`;
-    tile.addEventListener('click', () => openViewer({ title: '创维 IP 视觉', images }, image.index));
-    collage.append(tile);
-  });
-}
+  function setStatus(text) {
+    status.textContent = text;
+    status.hidden = !text;
+  }
 
-/* Final video-card definition: mobile media selection, top-right sound control,
-   and compact reliable touch controls. */
-function createVideoCard(item, index) {
-  const article = document.createElement('article');
-  article.className = `video-card ${item.orientation || 'landscape'}`;
-  const id = `work-video-${index}`;
-  article.innerHTML = `
-    <div class="video-frame">
-      <video id="${id}" preload="none" muted loop playsinline poster="${useMobileMedia() ? mobileMediaPath(item.poster) : item.poster}" data-src="${item.src}" data-mobile-src="${mobileMediaPath(item.src)}" aria-label="${item.title}"></video>
-      ${item.audio ? `<button class="round-control sound-control video-sound-control" type="button" data-sound-target="${id}" aria-label="开启声音"><span class="sound-icon">⌁</span><span class="sound-label">开启声音</span></button>` : ''}
-      <div class="video-controls">
-        <button class="round-control play-control" type="button" aria-label="播放 ${item.title}">▶</button>
-        <button class="round-control fullscreen-control" type="button" aria-label="全屏播放 ${item.title}">⛶</button>
-      </div>
-    </div>
-    <div class="video-meta"><div><h3>${item.title}</h3><p>${item.type}</p></div><time>${formatDuration(item.duration)}</time></div>`;
-  const video = $('video', article);
-  attachVideoControls($('.video-frame', article), video);
-  return article;
-}
-
-/* Final e-commerce presentation: native horizontal scrolling has better touch
-   response than overlay controls and keeps every image fully visible. */
-function createShopCard(group, groupIndex) {
-  const article = document.createElement('article');
-  article.className = 'shop-card shop-swipe-card';
-  const displayTitle = groupIndex === 0 ? 'NFC橙汁' : group.title;
-  article.innerHTML = `
-    <div class="shop-meta"><div><h3>${displayTitle}</h3><p>${group.type}</p></div><span class="shop-count">${group.images.length.toString().padStart(2, '0')} 张</span></div>
-    <div class="shop-swipe" role="region" aria-label="${displayTitle} 图片，左右滑动查看"></div>`;
-  const track = $('.shop-swipe', article);
-  const mobile = useMobileMedia();
-  group.images.forEach((image, imageIndex) => {
-    const figure = document.createElement('button');
-    figure.type = 'button';
-    figure.className = 'shop-swipe-slide';
-    figure.setAttribute('aria-label', `查看 ${displayTitle} 第 ${imageIndex + 1} 张图片`);
-    const img = document.createElement('img');
-    img.src = mobile ? mobileMediaPath(image.src) : image.src;
-    img.alt = `${displayTitle} · ${image.title}`;
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    figure.append(img);
-    figure.addEventListener('click', () => openViewer({ ...group, title: displayTitle }, imageIndex));
-    track.append(figure);
-  });
-  return article;
-}
-
-/* Final interaction pass: click-to-play videos, centered transient controls,
-   and image galleries with overlay arrows + position dots. */
-function attachVideoControls(container, video) {
-  const frame = container.classList.contains('video-frame') ? container : $('.video-frame', container) || container;
-  const play = $('.play-control', frame);
-  const fullscreen = $('.fullscreen-control', frame);
-  const ensureLoaded = () => {
-    if (!video.getAttribute('src')) {
-      if (video.dataset.poster && !video.poster) video.poster = video.dataset.poster;
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
+  function updateControls() {
+    const playing = !video.paused;
+    const playLabel = playing ? '暂停' : '播放';
+    frame.classList.toggle('is-playing', playing);
+    icon(play, playing ? 'pause' : 'play');
+    play.setAttribute('aria-label', playLabel);
+    play.title = playLabel;
+    if (mute) {
+      mute.setAttribute('aria-pressed', String(!video.muted));
+      mute.title = video.muted ? '开启声音' : '关闭声音';
+      icon(mute, video.muted ? 'mute' : 'sound');
     }
-  };
-  const pauseOthers = () => releaseOtherVideos(video);
-  let hasStarted = video.autoplay;
-  let flashTimer;
-  const flashControl = () => {
-    if (!play) return;
-    frame.classList.add('show-play-feedback');
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => frame.classList.remove('show-play-feedback'), 460);
-  };
-  const sync = () => {
-    const paused = video.paused;
-    frame.classList.toggle('is-playing', !paused);
-    frame.classList.toggle('has-started', hasStarted);
-    if (play) {
-      play.textContent = paused ? '\u25b6' : '\u2161';
-      play.setAttribute('aria-label', paused ? 'Play' : 'Pause');
+  }
+
+  function loadSource() {
+    video.src = sources[sourceIndex];
+    video.preload = 'metadata';
+  }
+
+  function pause() {
+    requested = false;
+    generation++;
+    video.pause();
+    clearTimeout(loadingTimeout);
+    setStatus('');
+  }
+
+  async function start(silent = false) {
+    videos.forEach(player => { if (player.video !== video) player.pause(); });
+    requested = true;
+    const attempt = ++generation;
+    if (!video.hasAttribute('src') || video.error) {
+      sources = getSources();
+      sourceIndex = 0;
+      loadSource();
     }
-  };
-  const toggle = async event => {
-    event?.stopPropagation();
-    if (video.paused) {
-      pauseOthers();
-      video.preload = 'auto';
-      ensureLoaded();
-      hasStarted = true;
-      play?.classList.add('is-loading');
-      try { await video.play(); } catch (_) {}
-      play?.classList.remove('is-loading');
-      flashControl();
-    } else video.pause();
-    sync();
-  };
-  play?.addEventListener('click', toggle);
-  frame.addEventListener('click', event => {
-    if (event.target.closest('button')) return;
-    toggle(event);
-  });
-  video.addEventListener('play', () => { hasStarted = true; sync(); });
-  video.addEventListener('pause', sync);
-  const waiting = value => {
-    frame.classList.toggle('is-buffering', value);
-    if (play && value) { play.textContent = '…'; play.setAttribute('aria-label', '视频加载中'); }
-    else sync();
-  };
-  video.addEventListener('waiting', () => waiting(true));
-  ['playing', 'pause', 'error', 'emptied'].forEach(name => video.addEventListener(name, () => waiting(false)));
-  video.addEventListener('error', () => {
-    const failedUrl = video.currentSrc || video.src;
-    if (video.dataset.fallbackSrc && failedUrl.startsWith('https://cdn.jsdmirror.com/') && !video.dataset.fallbackTried) {
-      video.dataset.fallbackTried = 'true';
-      video.src = video.dataset.fallbackSrc;
-      video.load();
-      if (!video.paused) video.play().catch(() => {});
-      return;
-    }
-    const toast = $('.toast');
-    toast.textContent = '视频加载失败，请检查网络后重试';
-    toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 4000);
-  });
-  fullscreen?.addEventListener('click', async event => {
-    event.stopPropagation(); ensureLoaded();
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (video.requestFullscreen) await video.requestFullscreen();
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-    } catch (_) {}
-  });
-  const sound = $('.sound-control', frame);
-  if (sound) bindSoundButton(sound);
-  sync();
-}
-
-function iconFor(video) { return video.muted ? '🔇' : '🔊'; }
-
-function createHero(item) {
-  if (!item) return;
-  const video = document.createElement('video');
-  video.id = 'hero-video';
-  video.className = 'hero-cover-video';
-  const mobile = useMobileMedia();
-  if (mobile) {
-    video.dataset.src = item.src;
-    video.dataset.mobileSrc = mobileMediaPath(item.src);
-    video.dataset.fallbackSrc = mobileMediaFallback(item.src);
-  } else video.src = item.src;
-  if (mobile) video.poster = mobileMediaPath(item.poster);
-  else video.poster = item.poster;
-  video.preload = mobile ? 'none' : 'metadata'; video.autoplay = !mobile; video.loop = true; video.muted = true; video.playsInline = true;
-  video.setAttribute('aria-label', '2026 portfolio cover video');
-  const coverCard = document.createElement('div');
-  coverCard.className = 'hero-cover-card glass';
-  coverCard.innerHTML = `
-    ${item.audio ? '<button class="round-control sound-control video-sound-control" type="button" data-sound-target="hero-video" aria-label="Toggle sound"><span class="sound-icon">🔇</span><span class="sound-label">Sound</span></button>' : ''}
-    <div class="video-controls hero-video-controls"><button class="round-control play-control" type="button" aria-label="Play cover video">▶</button><button class="round-control fullscreen-control" type="button" aria-label="Fullscreen">↗</button></div>`;
-  coverCard.prepend(video); $('#hero-media').append(coverCard); attachVideoControls(coverCard, video);
-  if (!mobile) {
-    const start = () => video.play().catch(() => {});
-    video.addEventListener('canplay', start, { once: true }); start();
-  }
-}
-
-function createVideoCard(item, index) {
-  const article = document.createElement('article');
-  article.className = `video-card ${item.orientation || 'landscape'}`;
-  const id = `work-video-${index}`;
-  article.innerHTML = `<div class="video-frame"><video id="${id}" preload="none" muted loop playsinline poster="${useMobileMedia() ? mobileMediaPath(item.poster) : item.poster}" data-src="${item.src}" data-mobile-src="${mobileMediaPath(item.src)}" data-fallback-src="${mobileMediaFallback(item.src)}" aria-label="${item.title}"></video>${item.audio ? `<button class="round-control sound-control video-sound-control" type="button" data-sound-target="${id}" aria-label="Toggle sound"><span class="sound-icon">🔇</span><span class="sound-label">Sound</span></button>` : ''}<div class="video-controls"><button class="round-control play-control" type="button" aria-label="Play ${item.title}">▶</button><button class="round-control fullscreen-control" type="button" aria-label="Fullscreen">↗</button></div></div><div class="video-meta"><div><h3>${item.title}</h3><p>${item.type}</p></div><time>${formatDuration(item.duration)}</time></div>`;
-  const video = $('video', article);
-  if (useMobileMedia()) {
-    video.dataset.poster = mobileMediaPath(item.poster);
-    video.removeAttribute('poster');
-  }
-  attachVideoControls(article, video);
-  return article;
-}
-
-function createShopCard(group, groupIndex) {
-  const article = document.createElement('article');
-  article.className = 'shop-card shop-gallery-card';
-  const title = groupIndex === 0 ? '\u004e\u0046\u0043\u6a59\u6c41' : group.title;
-  const total = group.images.length;
-  article.innerHTML = `<div class="shop-meta"><div><h3>${title}</h3><p>${group.type}</p></div><div class="shop-dots" role="tablist" aria-label="Image position"></div></div><div class="shop-gallery" role="region" aria-label="${title}"><button class="shop-arrow shop-prev" type="button" aria-label="Previous image">‹</button><div class="shop-stage"><div class="shop-track"></div></div><button class="shop-arrow shop-next" type="button" aria-label="Next image">›</button></div>`;
-  const track = $('.shop-track', article); const dots = $('.shop-dots', article);
-  let active = 0;
-  group.images.forEach((item, index) => {
-    const slide = document.createElement('button');
-    slide.type = 'button'; slide.className = 'shop-gallery-slide';
-    slide.setAttribute('aria-label', `${title} image ${index + 1}`);
-    const image = document.createElement('img');
-    image.src = useMobileMedia() ? mobileMediaPath(item.src) : item.src;
-    image.alt = `${title} · ${item.title}`; image.loading = useMobileMedia() ? 'lazy' : index < 2 ? 'eager' : 'lazy'; image.decoding = 'async';
-    slide.append(image); slide.addEventListener('click', () => openViewer({ ...group, title }, index)); track.append(slide);
-    const dot = document.createElement('button'); dot.type = 'button'; dot.className = `shop-dot${index === 0 ? ' is-active' : ''}`; dot.setAttribute('aria-label', `Image ${index + 1}`);
-    dot.addEventListener('click', event => { event.stopPropagation(); setActive(index); }); dots.append(dot);
-  });
-  const setActive = next => {
-    active = (next + total) % total;
-    track.style.transform = `translate3d(${-active * 100}%, 0, 0)`;
-    $$('.shop-dot', dots).forEach((dot, i) => dot.classList.toggle('is-active', i === active));
-  };
-  $('.shop-prev', article).addEventListener('click', event => { event.stopPropagation(); setActive(active - 1); });
-  $('.shop-next', article).addEventListener('click', event => { event.stopPropagation(); setActive(active + 1); });
-  let startX = 0; let startY = 0;
-  const gallery = $('.shop-gallery', article);
-  gallery.addEventListener('pointerdown', event => { startX = event.clientX; startY = event.clientY; }, { passive: true });
-  gallery.addEventListener('pointerup', event => { const dx = event.clientX - startX; const dy = event.clientY - startY; if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) setActive(active + (dx < 0 ? 1 : -1)); }, { passive: true });
-  setActive(0);
-  return article;
-}
-
-function updateViewer() {
-  const item = state.viewerGroup.images[state.viewerIndex]; const viewer = $('#image-viewer');
-  $('img', viewer).src = useMobileMedia() ? mobileMediaPath(item.src) : item.src;
-  $('img', viewer).alt = item.title;
-  $('figcaption', viewer).textContent = `${item.title} · ${String(state.viewerIndex + 1).padStart(2, '0')}`;
-  $('.viewer-count', viewer).textContent = `${state.viewerIndex + 1} / ${state.viewerGroup.images.length}`;
-}
-
-/* Keep one consistent speaker glyph in both sound states. The muted state is
-   communicated by opacity instead of swapping to a different emoji shape. */
-function iconFor() { return '🔊'; }
-function syncSoundButton(button, video) {
-  button.classList.toggle('is-muted', video.muted);
-  const icon = $('.sound-icon', button);
-  if (icon) icon.textContent = iconFor(video);
-  button.setAttribute('aria-label', video.muted ? 'Enable sound' : 'Mute sound');
-}
-function silenceOthers(except) {
-  $$('video').forEach(video => { if (video !== except) video.muted = true; });
-  $$('.sound-control, .sound-toggle').forEach(button => {
-    const video = document.getElementById(button.dataset.soundTarget || '');
-    if (video && video !== except) syncSoundButton(button, video);
-  });
-}
-function bindSoundButton(button) {
-  const update = () => {
-    const video = document.getElementById(button.dataset.soundTarget || '');
-    if (video) syncSoundButton(button, video);
-  };
-  button.addEventListener('click', async event => {
-    event.stopPropagation();
-    const video = document.getElementById(button.dataset.soundTarget || '');
-    if (!video) return;
-    releaseOtherVideos(video);
-    video.preload = 'auto';
-    if (!video.getAttribute('src') && video.dataset.src) {
-      video.src = useMobileMedia() && video.dataset.mobileSrc ? video.dataset.mobileSrc : video.dataset.src;
-      video.load();
+      await video.play();
+    } catch (error) {
+      if (!silent && generation === attempt && !video.error && error.name !== 'AbortError') setStatus('点击播放重试');
     }
-    const enable = video.muted;
-    if (enable) silenceOthers(video);
-    video.muted = !enable;
-    if (video.paused) { try { await video.play(); } catch (_) {} }
-    update();
+  }
+
+  function toggle() {
+    if (requested && !video.error && status.textContent !== '点击播放重试') pause();
+    else start();
+  }
+
+  play.addEventListener('click', toggle);
+  video.addEventListener('click', toggle);
+  mute?.addEventListener('click', () => { video.muted = !video.muted; });
+  fullscreen.addEventListener('click', async () => {
+    try {
+      if (!video.hasAttribute('src')) loadSource();
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (frame.requestFullscreen) await frame.requestFullscreen();
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      else setStatus('当前浏览器不支持全屏');
+    } catch { setStatus('当前浏览器不支持全屏'); }
   });
-  update();
+  frame.addEventListener('fullscreenchange', () => {
+    const active = document.fullscreenElement === frame;
+    const label = active ? '退出全屏' : '全屏';
+    fullscreen.title = label;
+    fullscreen.setAttribute('aria-label', label);
+    icon(fullscreen, active ? 'exitFullscreen' : 'fullscreen');
+  });
+  video.addEventListener('waiting', () => {
+    if (!requested) return;
+    clearTimeout(loadingTimeout);
+    loadingTimeout = setTimeout(() => { if (requested) setStatus('视频加载中…'); }, 400);
+  });
+  video.addEventListener('playing', () => { clearTimeout(loadingTimeout); setStatus(''); });
+  video.addEventListener('error', () => {
+    if (sourceIndex + 1 < sources.length) {
+      sourceIndex++;
+      loadSource();
+      if (requested) video.play().catch(() => {});
+    } else {
+      pause();
+      setStatus('视频暂时无法播放，点击重试');
+    }
+  });
+  for (const type of ['play', 'pause', 'volumechange']) video.addEventListener(type, updateControls);
+  icon(fullscreen, 'fullscreen');
+  updateControls();
+  const player = { video, frame, pause, start };
+  videos.push(player);
+  return player;
 }
 
-function setupLazyVideos() {
-  if (!useMobileMedia() || !('IntersectionObserver' in window)) return;
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-    if (!entry.isIntersecting) return;
-    const video = entry.target;
-    if (video.dataset.poster && !video.poster) video.poster = video.dataset.poster;
-    observer.unobserve(video);
-  }), { rootMargin: '160px 0px', threshold: 0.01 });
-  $$('video[data-poster]').forEach(video => observer.observe(video));
-  // Prepare only one visible video at a time, without autoplaying it.
-  const visible = new Set();
-  const videos = $$('video[data-src]');
-  let timer;
-  const warm = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) visible.add(entry.target);
-      else visible.delete(entry.target);
+function renderVideoCollections(items, container) {
+  for (const [orientation, label] of [['portrait', '竖屏作品'], ['landscape', '横屏作品']]) {
+    const selection = items.filter(item => (item.orientation || 'landscape') === orientation);
+    if (!selection.length) continue;
+    const section = document.createElement('section');
+    section.className = `video-subsection ${orientation}-group`;
+    section.innerHTML = `<div class="video-subheading"><h3>${label}</h3><span class="eyebrow">${selection.length} WORKS</span></div><div class="video-grid"></div>`;
+    const grid = $('.video-grid', section);
+    for (const item of selection) {
+      const card = document.createElement('article');
+      card.className = `video-card ${orientation}`;
+      card.innerHTML = '<div class="media-frame" data-pointer-light></div><div class="video-meta"><div><h3></h3><p></p></div><time></time></div>';
+      $('h3', card).textContent = item.title;
+      $('p', card).textContent = item.type;
+      $('time', card).textContent = timecode(item.duration);
+      const frame = $('.media-frame', card);
+      if (item.width > 0 && item.height > 0) frame.style.setProperty('--video-ratio', `${item.width} / ${item.height}`);
+      createPlayer(frame, item);
+      grid.append(card);
+    }
+    container.append(section);
+  }
+}
+
+function setupVideoVisibility() {
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting || document.fullscreenElement?.contains(entry.target)) continue;
+        videos.find(player => player.video === entry.target)?.pause();
+      }
+    }, { threshold: .06 });
+    videos.forEach(player => observer.observe(player.video));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) videos.forEach(player => player.pause()); });
+}
+
+function bindSwipe(target, advance) {
+  let start;
+  let suppressClickUntil = 0;
+  target.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('.shop-arrow')) return;
+    start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  });
+  target.addEventListener('pointerup', event => {
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 34 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    suppressClickUntil = performance.now() + 350;
+    advance(dx < 0 ? 1 : -1);
+  });
+  target.addEventListener('pointercancel', () => { start = null; });
+  target.addEventListener('click', event => {
+    if (!event.detail || performance.now() >= suppressClickUntil) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
+
+const viewer = $('#image-viewer');
+let album;
+let imageIndex = 0;
+let sourceButton;
+let imageMotion;
+
+function updateViewer(direction = 0) {
+  const item = album.images[imageIndex];
+  const img = $('img', viewer);
+  const label = `${album.title} · ${item.title}`;
+  settleMotion(imageMotion);
+  img.alt = label;
+  img.onload = () => {
+    if (direction && viewer.open) {
+      imageMotion = runMotion(sequence => sequence.add(img, { opacity: [.72, 1], translateX: [direction * 18, 0], duration: beat.reveal / 2 }));
+    }
+  };
+  normalImage(img, item.src, item.featured);
+  $('#viewer-caption').textContent = label;
+  $('.viewer-count', viewer).textContent = `${imageIndex + 1} / ${album.images.length}`;
+}
+
+function openViewer(group, index, button) {
+  album = group;
+  imageIndex = index;
+  sourceButton = button;
+  updateViewer();
+  $('.viewer-prev', viewer).hidden = group.images.length < 2;
+  $('.viewer-next', viewer).hidden = group.images.length < 2;
+  if (!viewer.open) viewer.showModal();
+}
+
+function shiftViewer(delta) {
+  if (album.images.length < 2) return;
+  imageIndex = (imageIndex + delta + album.images.length) % album.images.length;
+  updateViewer(delta);
+}
+
+function setupViewer() {
+  $('.viewer-close', viewer).addEventListener('click', () => viewer.close());
+  $('.viewer-prev', viewer).addEventListener('click', () => shiftViewer(-1));
+  $('.viewer-next', viewer).addEventListener('click', () => shiftViewer(1));
+  viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
+  viewer.addEventListener('close', () => {
+    settleMotion(imageMotion);
+    sourceButton?.focus({ preventScroll: true });
+  });
+  viewer.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    shiftViewer(event.key === 'ArrowLeft' ? -1 : 1);
+  });
+  bindSwipe($('img', viewer), shiftViewer);
+}
+
+function renderShop(items) {
+  const grid = $('#shop-grid');
+  for (const group of items) {
+    const card = document.createElement('article');
+    card.className = 'shop-card';
+    card.setAttribute('data-pointer-light', '');
+    card.innerHTML = '<div class="shop-meta"><div><h3></h3><p></p></div><span class="shop-count"></span></div><div class="shop-gallery" role="group"><div class="shop-track"></div></div><div class="shop-dots" role="group" aria-label="选择图片"></div>';
+    $('h3', card).textContent = group.title;
+    $('p', card).textContent = group.type;
+    const counter = $('.shop-count', card);
+    counter.setAttribute('aria-live', 'polite');
+    const gallery = $('.shop-gallery', card);
+    gallery.setAttribute('aria-label', `${group.title}图集`);
+    const track = $('.shop-track', card);
+    const controls = $('.shop-dots', card);
+    const total = group.images.length;
+    let current = 0;
+    const slides = [];
+    const dots = [];
+    const previous = makeButton('shop-arrow shop-prev', '上一张', '‹');
+    const next = makeButton('shop-arrow shop-next', '下一张', '›');
+    gallery.append(previous, next);
+
+    function select(index) {
+      const activeSlideHadFocus = slides[current]?.contains(document.activeElement);
+      current = (index + total) % total;
+      track.style.setProperty('--slide', current);
+      counter.textContent = `${current + 1} / ${total}`;
+      for (let i = 0; i < total; i++) {
+        const selected = i === current;
+        slides[i].inert = !selected;
+        slides[i].setAttribute('aria-hidden', String(!selected));
+        dots[i].setAttribute('aria-current', String(selected));
+        if (selected || Math.abs(i - current) === 1) {
+          const image = $('img', slides[i]);
+          if (!image.hasAttribute('src')) normalImage(image, group.images[i].src);
+        }
+      }
+      if (activeSlideHadFocus) slides[current].focus({ preventScroll: true });
+    }
+
+    group.images.forEach((item, index) => {
+      const slide = makeButton('shop-gallery-slide', `查看 ${group.title} 第 ${index + 1} 张大图`);
+      const image = document.createElement('img');
+      image.alt = item.title;
+      image.loading = 'lazy';
+      image.draggable = false;
+      slide.append(image);
+      slide.addEventListener('click', () => openViewer(group, index, slide));
+      track.append(slide);
+      slides.push(slide);
+      const dot = makeButton('shop-dot', `切换到第 ${index + 1} 张`);
+      dot.addEventListener('click', () => select(index));
+      controls.append(dot);
+      dots.push(dot);
     });
+    previous.addEventListener('click', () => select(current - 1));
+    next.addEventListener('click', () => select(current + 1));
+    bindSwipe(gallery, direction => select(current + direction));
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      select(current + (event.key === 'ArrowLeft' ? -1 : 1));
+    });
+    select(0);
+    grid.append(card);
+  }
+}
+
+function renderBrand(items) {
+  const showcase = $('#brand-grid');
+  const group = { title: '创维 IP', images: items };
+  items.forEach((item, index) => {
+    const tile = makeButton(item.featured ? 'brand-tile brand-tile-featured' : 'brand-tile', `查看 ${item.title} 大图`);
+    tile.setAttribute('data-pointer-light', '');
+    const image = document.createElement('img');
+    const caption = document.createElement('span');
+    image.loading = 'lazy';
+    image.alt = item.title;
+    caption.textContent = item.title;
+    normalImage(image, item.src, item.featured);
+    tile.append(image, caption);
+    tile.addEventListener('click', () => openViewer(group, index, tile));
+    showcase.append(tile);
+  });
+}
+
+function setupTheme() {
+  const toggle = $('#theme-toggle');
+  const root = document.documentElement;
+  function apply(theme) {
+    root.dataset.theme = theme;
+    toggle.setAttribute('aria-pressed', String(theme === 'light'));
+    $('meta[name="theme-color"]').content = theme === 'light' ? '#f1f4fa' : '#090b10';
+  }
+  try { if (localStorage.getItem('portfolio-theme') === 'light') apply('light'); } catch { /* Storage can be disabled. */ }
+  toggle.addEventListener('click', () => {
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    apply(next);
+    try { localStorage.setItem('portfolio-theme', next); } catch { /* The theme still applies in this tab. */ }
+  });
+}
+
+function setupNavigation() {
+  const header = $('.site-header');
+  const bar = $('.topbar');
+  const menu = $('#mobile-menu');
+  const nav = $('#portfolio-nav');
+  const links = $$('a', nav);
+  const sections = links.map(link => $(link.hash));
+  const scene = $('#scene-current');
+  const backToTop = $('.back-to-top');
+  const wideNav = matchMedia('(min-width: 901px)');
+  scene.parentElement.hidden = false;
+  $('.scene-total').textContent = ` / ${String(sections.length).padStart(2, '0')}`;
+  const progress = document.createElement('span');
+  progress.className = 'scroll-progress';
+  progress.setAttribute('aria-hidden', 'true');
+  header.append(progress);
+  let active = -1;
+  let scrollFrame = 0;
+  let hoveredLink;
+  let sceneMotion;
+
+  function setMenu(open) {
+    bar.classList.toggle('mobile-open', open);
+    menu.setAttribute('aria-expanded', String(open));
+    menu.setAttribute('aria-label', open ? '收起导航' : '展开导航');
+  }
+  menu.addEventListener('click', () => setMenu(!bar.classList.contains('mobile-open')));
+  links.forEach(link => link.addEventListener('click', () => {
+    if (!bar.classList.contains('mobile-open')) return;
+    setMenu(false);
+    $(link.hash).focus({ preventScroll: true });
+  }));
+  sections.forEach(section => { section.tabIndex = -1; });
+  header.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !bar.classList.contains('mobile-open')) return;
+    setMenu(false);
+    menu.focus();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!header.contains(event.target) && bar.classList.contains('mobile-open')) setMenu(false);
+  });
+  matchMedia('(max-width: 900px)').addEventListener('change', () => setMenu(false));
+
+  function updateUnderline() {
+    const link = hoveredLink || $('a:focus-visible', nav) || links[active];
+    nav.classList.toggle('has-highlight', Boolean(link && wideNav.matches));
+    if (!link || !wideNav.matches) return;
+    nav.style.setProperty('--nav-x', `${link.offsetLeft + 8}px`);
+    nav.style.setProperty('--nav-width', Math.max(1, link.offsetWidth - 16));
+  }
+  nav.addEventListener('pointerover', event => {
+    if (event.pointerType !== 'mouse') return;
+    hoveredLink = event.target.closest('a');
+    updateUnderline();
+  });
+  nav.addEventListener('pointerleave', () => { hoveredLink = null; updateUnderline(); });
+  nav.addEventListener('focusin', updateUnderline);
+  nav.addEventListener('focusout', () => queueMicrotask(updateUnderline));
+  wideNav.addEventListener('change', () => { hoveredLink = null; updateUnderline(); });
+
+  function updatePosition() {
+    scrollFrame = 0;
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const amount = max > 0 ? Math.max(0, Math.min(1, scrollY / max)) : 0;
+    progress.style.setProperty('--page-progress', amount.toFixed(4));
+    backToTop.hidden = scrollY < innerHeight * .65;
+    let index = -1;
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top <= Math.max(100, innerHeight * .31)) index = i; });
+    if (index === active) return;
+    links[active]?.removeAttribute('aria-current');
+    sections[active]?.classList.remove('is-current');
+    links[index]?.setAttribute('aria-current', 'location');
+    sections[index]?.classList.add('is-current');
+    const direction = index > active ? 1 : -1;
+    active = index;
+    settleMotion(sceneMotion);
+    scene.textContent = String(index + 1).padStart(2, '0');
+    sceneMotion = runMotion(sequence => sequence.add(scene, { opacity: [.65, 1], translateY: [direction * 8, 0], duration: beat.control }));
+    updateUnderline();
+  }
+  const schedule = () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(updatePosition); };
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', () => { schedule(); updateUnderline(); }, { passive: true });
+  addEventListener('hashchange', schedule);
+  updatePosition();
+  return schedule;
+}
+
+function setupCopy() {
+  const button = $('.copy-wechat');
+  const label = $('.button-text', button);
+  const toast = $('.toast');
+  let timer;
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.setAttribute('data-copied', '');
+      label.textContent = '已复制';
+      toast.textContent = '微信号已复制';
+    } catch {
+      toast.textContent = `微信：${button.dataset.copy}`;
+    }
+    toast.classList.add('show');
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (document.hidden || videos.some(video => !video.paused)) return;
-      const candidate = videos.find(video => visible.has(video));
-      if (!candidate || candidate.hasAttribute('src')) return;
-      releaseOtherVideos(candidate);
-      candidate.preload = 'metadata';
-      candidate.src = candidate.dataset.mobileSrc || candidate.dataset.src;
-      candidate.load();
-    }, 250);
-  }, { threshold: 0.25 });
-  videos.forEach(video => warm.observe(video));
-}
-
-function releaseOtherVideos(except) {
-  $$('video').forEach(video => {
-    if (video === except) return;
-    video.pause();
-    if (useMobileMedia() && video.hasAttribute('src')) {
-      video.removeAttribute('src');
-      video.preload = 'none';
-      video.load();
-    }
+      toast.classList.remove('show');
+      button.removeAttribute('data-copied');
+      label.textContent = '复制微信';
+    }, 1800);
   });
 }
 
- if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=20261104-cncdn1').catch(() => {}));
+function setupPointerLight() {
+  const main = $('main');
+  const mouseInput = matchMedia('(any-hover: hover) and (any-pointer: fine)');
+  let active;
+  let pending;
+  let frame = 0;
+
+  function clear() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    pending = null;
+    active?.classList.remove('has-pointer-light');
+    active = null;
+  }
+
+  main.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse' || !mouseInput.matches || reducedMotion.matches) return;
+    const target = event.target.closest('[data-pointer-light]');
+    if (!target || document.fullscreenElement || viewer.open) return;
+    pending = { target, x: event.clientX, y: event.clientY };
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const { target, x, y } = pending;
+      pending = null;
+      const { left, top, width, height } = target.getBoundingClientRect();
+      const localX = x - left;
+      const localY = y - top;
+      if (localX < 0 || localY < 0 || localX > width || localY > height) return clear();
+      if (target !== active) active?.classList.remove('has-pointer-light');
+      active = target;
+      target.style.setProperty('--light-x', `${localX}px`);
+      target.style.setProperty('--light-y', `${localY}px`);
+      target.classList.add('has-pointer-light');
+    });
+  }, { passive: true });
+
+  main.addEventListener('pointerout', event => {
+    const target = pending?.target || active;
+    if (target?.contains(event.target) && !target.contains(event.relatedTarget)) clear();
+  });
+  main.addEventListener('pointercancel', clear);
+  addEventListener('scroll', clear, { passive: true });
+  addEventListener('resize', clear, { passive: true });
+  addEventListener('blur', clear);
+  document.addEventListener('visibilitychange', clear);
+  document.addEventListener('fullscreenchange', clear);
+  reducedMotion.addEventListener('change', clear);
+  mouseInput.addEventListener('change', clear);
+}
+
+function setupPageMotion() {
+  if (!window.anime) return;
+  const hero = $('.hero');
+  if (hero.getBoundingClientRect().bottom > 0 && !location.hash && !hero.matches(':focus-within')) {
+    const intro = runMotion((sequence, anime) => sequence
+      .label('open', 0)
+      .add($('.reel-shutter'), { scaleX: [1, 0], duration: beat.opener }, 'open')
+      .add($$('[data-title-line]', hero), { translateY: ['105%', '0%'], duration: beat.reveal, delay: anime.stagger(beat.stagger) }, 'open')
+      .label('copy', 110)
+      .add($$('[data-intro-copy]', hero), { opacity: [.62, 1], translateY: [12, 0], duration: beat.reveal, delay: anime.stagger(beat.stagger) }, 'copy'));
+    const finish = () => settleMotion(intro);
+    hero.addEventListener('focusin', finish, { once: true });
+    hero.addEventListener('pointerdown', finish, { once: true });
+  }
+
+  if (!('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      if (target.matches(':focus-within')) continue;
+      const rule = $('.chapter-rule', target);
+      runMotion(sequence => {
+        sequence.add($('[data-title-line]', target), { translateY: ['78%', '0%'], duration: beat.reveal }, 0)
+          .add($('.chapter-code', target), { opacity: [.5, 1], duration: beat.control }, 0);
+        if (rule) sequence.add(rule, { scaleX: [0, 1], duration: beat.reveal }, 75);
+      });
+    }
+  }, { rootMargin: '0px 0px -6% 0px', threshold: .12 });
+  $$('.section-heading, .profile-lead').forEach(target => observer.observe(target));
+}
+
+async function init() {
+  setupTheme();
+  setupViewer();
+  setupCopy();
+  setupPointerLight();
+  const syncNavigation = setupNavigation();
+  const reel = $('#hero-media');
+  try {
+    const manifest = window.__PORTFOLIO_ASSETS__ || await fetch('assets.json').then(response => {
+      if (!response.ok) throw new Error('Portfolio manifest request failed');
+      return response.json();
+    });
+    const hero = createPlayer(reel, manifest.hero, true);
+    $('#hero-duration').textContent = timecode(manifest.hero.duration);
+    renderVideoCollections(manifest.aigc, $('#aigc-grid'));
+    renderVideoCollections(manifest.three_d, $('#three-d-grid'));
+    renderShop(manifest.shop);
+    renderBrand(manifest.brand_ip || []);
+    setupVideoVisibility();
+    setupPageMotion();
+    syncNavigation();
+    if (!preferSmallMedia() && !reducedMotion.matches && reel.getBoundingClientRect().top < innerHeight && reel.getBoundingClientRect().bottom > 0) hero.start(true);
+  } catch (error) {
+    console.error(error);
+    $$('#aigc-grid, #three-d-grid, #shop-grid, #brand-grid').forEach(container => {
+      const message = document.createElement('p');
+      message.className = 'loading';
+      message.textContent = '作品暂时无法载入，请刷新页面重试。';
+      container.replaceChildren(message);
+    });
+  }
+}
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-3').catch(() => {}));
 }
 
 init();
