@@ -175,10 +175,17 @@ function createPlayer(frame, item, featured = false) {
   fullscreen.addEventListener('click', async () => {
     try {
       if (!video.hasAttribute('src')) loadSource();
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else if (frame.requestFullscreen) await frame.requestFullscreen();
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-      else setStatus('当前浏览器不支持全屏');
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.fullscreenEnabled && frame.requestFullscreen) {
+        try { await frame.requestFullscreen(); }
+        catch (error) {
+          if (!video.webkitEnterFullscreen) throw error;
+          video.webkitEnterFullscreen();
+        }
+      } else if (video.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();
+      } else setStatus('当前浏览器不支持全屏');
     } catch { setStatus('当前浏览器不支持全屏'); }
   });
   frame.addEventListener('fullscreenchange', () => {
@@ -251,28 +258,53 @@ function setupVideoVisibility() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) videos.forEach(player => player.pause()); });
 }
 
-function bindSwipe(target, advance) {
-  let start;
-  let suppressClickUntil = 0;
+function bindSwipe(target, advance, preview) {
+  let gesture;
+  let suppressClick = false;
+
   target.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest('.shop-arrow')) return;
-    start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    gesture = { x: event.clientX, y: event.clientY, id: event.pointerId, dragging: false };
   });
-  target.addEventListener('pointerup', event => {
-    if (start?.id !== event.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    start = null;
-    if (Math.abs(dx) < 34 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-    suppressClickUntil = performance.now() + 350;
-    advance(dx < 0 ? 1 : -1);
+  target.addEventListener('pointermove', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!gesture.dragging) {
+      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) gesture = null;
+      if (!gesture || Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+      gesture.dragging = true;
+      if (event.pointerType === 'mouse') target.setPointerCapture(event.pointerId);
+    }
+    preview(dx, true);
   });
-  target.addEventListener('pointercancel', () => { start = null; });
+
+  function finish(event) {
+    if (gesture?.id !== event.pointerId) return;
+    if (event.type === 'lostpointercapture' && event.target !== target) return;
+    const { x, dragging } = gesture;
+    gesture = null;
+    if (!dragging) return;
+    suppressClick = true;
+    preview(0, false);
+    const dx = event.clientX - x;
+    const threshold = Math.min(46, Math.max(28, target.clientWidth * .17));
+    if (event.type === 'pointerup' && Math.abs(dx) >= threshold) advance(dx < 0 ? 1 : -1);
+  }
+
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, finish);
   target.addEventListener('click', event => {
-    if (!event.detail || performance.now() >= suppressClickUntil) return;
+    if (!event.detail || !suppressClick) return;
+    suppressClick = false;
     event.preventDefault();
     event.stopPropagation();
   }, true);
+}
+
+function showSwipe(element, distance, active) {
+  element.classList.toggle('is-dragging', active);
+  element.style.setProperty('--swipe-x', `${distance}px`);
 }
 
 const viewer = $('#image-viewer');
@@ -327,7 +359,8 @@ function setupViewer() {
     event.preventDefault();
     shiftViewer(event.key === 'ArrowLeft' ? -1 : 1);
   });
-  bindSwipe($('img', viewer), shiftViewer);
+  const image = $('img', viewer);
+  bindSwipe(image, shiftViewer, (dx, active) => showSwipe(image, dx * .6, active));
 }
 
 function renderShop(items) {
@@ -336,7 +369,7 @@ function renderShop(items) {
     const card = document.createElement('article');
     card.className = 'shop-card';
     card.setAttribute('data-pointer-light', '');
-    card.innerHTML = '<div class="shop-meta"><div><h3></h3><p></p></div><span class="shop-count"></span></div><div class="shop-gallery" role="group"><div class="shop-track"></div></div><div class="shop-dots" role="group" aria-label="选择图片"></div>';
+    card.innerHTML = '<div class="shop-meta"><div><h3></h3><p></p></div><span class="shop-count"></span></div><div class="shop-gallery" role="group"><div class="shop-track"></div></div><div class="shop-controls"></div><div class="shop-dots" role="group" aria-label="选择图片"></div>';
     $('h3', card).textContent = group.title;
     $('p', card).textContent = group.type;
     const counter = $('.shop-count', card);
@@ -351,7 +384,7 @@ function renderShop(items) {
     const dots = [];
     const previous = makeButton('shop-arrow shop-prev', '上一张', '‹');
     const next = makeButton('shop-arrow shop-next', '下一张', '›');
-    gallery.append(previous, next);
+    $('.shop-controls', card).append(previous, next);
 
     function select(index) {
       const activeSlideHadFocus = slides[current]?.contains(document.activeElement);
@@ -388,7 +421,13 @@ function renderShop(items) {
     });
     previous.addEventListener('click', () => select(current - 1));
     next.addEventListener('click', () => select(current + 1));
-    bindSwipe(gallery, direction => select(current + direction));
+    bindSwipe(gallery, direction => {
+      const nextIndex = current + direction;
+      if (nextIndex >= 0 && nextIndex < total) select(nextIndex);
+    }, (dx, active) => {
+      const atEdge = (dx > 0 && current === 0) || (dx < 0 && current === total - 1);
+      showSwipe(track, atEdge ? dx * .28 : dx, active);
+    });
     card.addEventListener('keydown', event => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
@@ -598,14 +637,16 @@ function setupPointerLight() {
 
 function setupPageMotion() {
   if (!window.anime) return;
+  const compact = matchMedia('(max-width: 560px)').matches;
+  const reveal = compact ? 340 : beat.reveal;
   const hero = $('.hero');
   if (hero.getBoundingClientRect().bottom > 0 && !location.hash && !hero.matches(':focus-within')) {
     const intro = runMotion((sequence, anime) => sequence
       .label('open', 0)
-      .add($('.reel-shutter'), { scaleX: [1, 0], duration: beat.opener }, 'open')
-      .add($$('[data-title-line]', hero), { translateY: ['105%', '0%'], duration: beat.reveal, delay: anime.stagger(beat.stagger) }, 'open')
+      .add($('.reel-shutter'), { scaleX: [1, 0], duration: compact ? 560 : beat.opener }, 'open')
+      .add($$('[data-title-line]', hero), { translateY: ['105%', '0%'], duration: reveal, delay: anime.stagger(compact ? 60 : beat.stagger) }, 'open')
       .label('copy', 110)
-      .add($$('[data-intro-copy]', hero), { opacity: [.62, 1], translateY: [12, 0], duration: beat.reveal, delay: anime.stagger(beat.stagger) }, 'copy'));
+      .add($$('[data-intro-copy]', hero), { opacity: [.62, 1], translateY: [12, 0], duration: reveal, delay: anime.stagger(compact ? 60 : beat.stagger) }, 'copy'));
     const finish = () => settleMotion(intro);
     hero.addEventListener('focusin', finish, { once: true });
     hero.addEventListener('pointerdown', finish, { once: true });
@@ -619,9 +660,9 @@ function setupPageMotion() {
       if (target.matches(':focus-within')) continue;
       const rule = $('.chapter-rule', target);
       runMotion(sequence => {
-        sequence.add($('[data-title-line]', target), { translateY: ['78%', '0%'], duration: beat.reveal }, 0)
+        sequence.add($('[data-title-line]', target), { translateY: [compact ? '28%' : '78%', '0%'], duration: reveal }, 0)
           .add($('.chapter-code', target), { opacity: [.5, 1], duration: beat.control }, 0);
-        if (rule) sequence.add(rule, { scaleX: [0, 1], duration: beat.reveal }, 75);
+        if (rule) sequence.add(rule, { scaleX: [0, 1], duration: reveal }, 75);
       });
     }
   }, { rootMargin: '0px 0px -6% 0px', threshold: .12 });
@@ -663,7 +704,7 @@ async function init() {
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-16').catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-17').catch(() => {}));
 }
 
 init();

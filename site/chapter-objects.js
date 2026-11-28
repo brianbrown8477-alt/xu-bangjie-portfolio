@@ -301,6 +301,8 @@ function setupChapterObjects(reducedMotion) {
     if (!ctx) continue;
     let [pitch, yaw] = opening;
     let pointerX = 0, pointerY = 0, alternate = false, frame = 0;
+    let drag;
+    let suppressClick = false;
 
     function paint() {
       frame = 0;
@@ -333,16 +335,47 @@ function setupChapterObjects(reducedMotion) {
       queue();
     }
 
+    control.addEventListener('pointerdown', event => {
+      suppressClick = false;
+      if (event.pointerType === 'mouse' || !event.isPrimary) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, yaw: pointerX, active: false };
+    });
     control.addEventListener('pointermove', event => {
-      if (event.pointerType !== 'mouse' || reducedMotion.matches) return;
-      const box = control.getBoundingClientRect();
-      pointerX = ((event.clientX - box.left) / box.width - .5) * .52;
-      pointerY = ((event.clientY - box.top) / box.height - .5) * .33;
+      if (event.pointerType === 'mouse') {
+        if (reducedMotion.matches) return;
+        const box = control.getBoundingClientRect();
+        pointerX = ((event.clientX - box.left) / box.width - .5) * .52;
+        pointerY = ((event.clientY - box.top) / box.height - .5) * .33;
+      } else {
+        if (drag?.id !== event.pointerId) return;
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (!drag.active) {
+          if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) drag = null;
+          if (!drag || Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+          drag.active = true;
+        }
+        pointerX = Math.min(1.05, Math.max(-1.05, drag.yaw + dx / control.clientWidth * 1.45));
+      }
       queue();
     });
-    control.addEventListener('pointerleave', reset);
-    control.addEventListener('pointercancel', reset);
-    control.addEventListener('click', () => {
+    control.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'mouse') reset();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      control.addEventListener(type, event => {
+        if (drag?.id !== event.pointerId) return;
+        if (type === 'lostpointercapture' && event.target !== control) return;
+        suppressClick = drag.active;
+        if (type !== 'pointerup' && drag.active) reset();
+        drag = null;
+      });
+    }
+    control.addEventListener('click', event => {
+      if (event.detail && suppressClick) {
+        suppressClick = false;
+        return;
+      }
       alternate = !alternate;
       control.setAttribute('aria-pressed', String(alternate));
       reset();
