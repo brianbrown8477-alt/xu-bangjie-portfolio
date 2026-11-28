@@ -7,11 +7,12 @@
   <meta name="theme-color" content="#090b10">
   <title>徐邦杰 · 2026 视觉作品集</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2218%22 fill=%22%23090b10%22/><path d=%22M18 17l13 15-13 15M46 17L33 32l13 15%22 fill=%22none%22 stroke=%22%238ab4ff%22 stroke-width=%226%22 stroke-linecap=%22round%22/></svg>">
-  <link rel="stylesheet" href="styles.css?v=sequence-5">
+  <link rel="stylesheet" href="styles.css?v=sequence-16">
   <script src="assets.js?v=sequence-2" defer></script>
   <script src="vendor/anime-4.5.0.umd.min.js" defer></script>
-  <script src="chapter-objects.js?v=sequence-5" defer></script>
-  <script src="app.js?v=sequence-5" defer></script>
+  <script src="vendor/three-0.160.1.min.js" defer></script>
+  <script src="chapter-objects.js?v=sequence-15" defer></script>
+  <script src="app.js?v=sequence-16" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#aigc">跳到作品</a>
@@ -32,9 +33,9 @@
   <main id="top" tabindex="-1">
     <section class="hero shell" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow hero-kicker" data-intro-copy><span aria-hidden="true">00</span> XU BANGJIE / 2026</p>
-        <h1 id="hero-title"><span class="title-mask"><span data-title-line>视觉</span></span> <span class="title-mask title-accent"><span data-title-line>作品集</span></span></h1>
-        <p class="hero-intro" data-intro-copy>徐邦杰，视觉设计师。<br>用三维与生成影像，探索光、材质与运动。</p>
+        <p class="eyebrow hero-kicker" data-intro-copy>XU BANGJIE <span>2026</span></p>
+        <h1 id="hero-title" class="title-mask"><span data-title-line>视觉作品集</span></h1>
+        <div class="hero-intro" data-intro-copy><p class="hero-byline">徐邦杰 <span>视觉设计师</span></p><p>用三维与生成影像，探索光、材质与运动。</p></div>
         <div class="hero-actions" data-intro-copy>
           <a class="button primary" href="#aigc"><span class="button-text">浏览作品</span><span class="button-key" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m7 7 10 10m0-10v10H7"/></svg></span></a>
           <a class="button button-fill" href="#profile"><span class="button-text">联系我</span><span class="button-key" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg></span></a>
@@ -56,9 +57,11 @@
 
     <section class="portfolio-section shell" id="aigc">
       <div class="section-heading">
-        <p class="eyebrow"><span class="chapter-code">01</span> GENERATIVE MOTION</p>
-        <h2 class="title-mask"><span data-title-line><strong>AIGC</strong> <em>生成影像</em></span></h2>
-        <p class="chapter-description">让算法成为镜头语言的一部分。服装、人物与超现实场景，在动态叙事中形成新的视觉质感。</p>
+        <p class="eyebrow chapter-index"><span class="chapter-code">01</span><span>AIGC</span></p>
+        <div class="chapter-copy">
+          <h2 class="title-mask"><span data-title-line>生成影像</span></h2>
+          <p class="chapter-description">从文字到画面，用镜头讲故事</p>
+        </div>
         <span class="chapter-rule" aria-hidden="true"></span>
       </div>
       <div class="video-collection" id="aigc-grid" aria-live="polite"></div>
@@ -66,9 +69,11 @@
 
     <section class="portfolio-section shell" id="three-d">
       <div class="section-heading">
-        <p class="eyebrow"><span class="chapter-code">02</span> THREE DIMENSIONAL</p>
-        <h2 class="title-mask"><span data-title-line><strong>三维</strong> <em>动态设计</em></span></h2>
-        <p class="chapter-description">从材质、结构到光影与运动，以准确的建模表达承载具有情绪的商业叙事。</p>
+        <p class="eyebrow chapter-index"><span class="chapter-code">02</span><span>3D MOTION</span></p>
+        <div class="chapter-copy">
+          <h2 class="title-mask"><span data-title-line>三维动态</span></h2>
+          <p class="chapter-description">从建模到渲染，让物体动起来</p>
+        </div>
         <span class="chapter-rule" aria-hidden="true"></span>
       </div>
       <div class="video-collection" id="three-d-grid" aria-live="polite"></div>
@@ -76,9 +81,11 @@
 
     <section class="portfolio-section shell" id="shop">
       <div class="section-heading">
-        <p class="eyebrow"><span class="chapter-code">03</span> E-COMMERCE VISUAL</p>
-        <h2 class="title-mask"><span data-title-line><strong>电商</strong> <em>商业视觉</em></span></h2>
-        <p class="chapter-description">从产品主图到详情页，用材质、光影和构图呈现产品特点。滑动或点击箭头切换，点击图片查看大图。</p>
+        <p class="eyebrow chapter-index"><span class="chapter-code">03</span><span>E-COMMERCE</span></p>
+        <div class="chapter-copy">
+          <h2 class="title-mask"><span data-title-line>电商视觉</span></h2>
+          <p class="chapter-description">从主图到详情，呈现产品卖点</p>
+        </div>
         <span class="chapter-rule" aria-hidden="true"></span>
       </div>
       <div class="shop-grid" id="shop-grid" aria-live="polite"></div>
@@ -86,39 +93,88 @@
 
     <section class="portfolio-section brand-section shell" id="brand-ip">
       <div class="section-heading">
-        <p class="eyebrow"><span class="chapter-code">04</span> BRAND CHARACTER DESIGN</p>
-        <h2 class="title-mask"><span data-title-line><strong>创维 IP</strong> <em>品牌形象</em></span></h2>
-        <p class="chapter-description">以角色系统延展品牌的亲和力与识别度，在形象设定、场景应用与桌面视觉中建立完整叙事。</p>
+        <p class="eyebrow chapter-index"><span class="chapter-code">04</span><span>BRAND IP</span></p>
+        <div class="chapter-copy">
+          <h2 class="title-mask"><span data-title-line>创维 IP</span></h2>
+          <p class="chapter-description">从设定到应用，延展品牌角色</p>
+        </div>
         <span class="chapter-rule" aria-hidden="true"></span>
       </div>
       <div class="brand-showcase glass" id="brand-grid" aria-live="polite"></div>
     </section>
 
     <section class="profile-section shell" id="profile" aria-labelledby="profile-title">
-      <div class="profile-card glass">
-        <div class="profile-lead">
-          <p class="eyebrow"><span class="chapter-code">05</span> ABOUT / XU BANGJIE</p>
-          <h2 id="profile-title" class="title-mask"><span data-title-line>把想象做成<br><strong>看得见的作品。</strong></span></h2>
-          <p class="chapter-description">五年三维建模渲染经验，三年三维动画经验。拥有独特的个人审美及创意思维，熟练掌握 PS、AI、AE、C4D、MD，并熟练使用各类 AI 视频与 AI 绘图工具。</p>
-          <div class="contact-actions"><a class="button primary" href="mailto:2364404229@qq.com"><span class="button-text">发送邮件</span><span class="button-key" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span></a><button class="button button-fill copy-wechat" type="button" data-copy="19950126972"><span class="button-text">复制微信</span><span class="button-key" aria-hidden="true"><svg class="copy-icon" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><svg class="check-icon" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></svg></span></button></div>
+      <div class="section-heading">
+        <p class="eyebrow chapter-index"><span class="chapter-code">05</span><span>ABOUT</span></p>
+        <div class="chapter-copy">
+          <h2 id="profile-title" class="title-mask"><span data-title-line>关于我</span></h2>
+          <p class="chapter-description">了解我的经历，聊聊设计合作</p>
         </div>
-        <div class="profile-facts">
-          <dl><div><dt>姓名</dt><dd>徐邦杰 · 男 · 26岁</dd></div><div><dt>求职意向</dt><dd>动画设计 / 电商设计 / AIGC 设计师</dd></div><div><dt>期望</dt><dd>成都 · 8–12K</dd></div><div><dt>微信</dt><dd>19950126972</dd></div><div><dt>邮箱</dt><dd>2364404229@qq.com</dd></div></dl>
+        <span class="chapter-rule" aria-hidden="true"></span>
+      </div>
+      <div class="profile-details">
+        <div class="profile-summary">
+          <h3 class="profile-name">徐邦杰</h3>
+          <p class="profile-focus">视觉设计师，专注动画、电商视觉与 AIGC 影像。</p>
+          <p class="profile-meta"><span>求职地点：成都</span><span>期望薪资：8–12K</span></p>
         </div>
+        <dl class="profile-experience" aria-label="从业经验">
+          <div><dt>三维建模与渲染</dt><dd><strong>5</strong> 年</dd></div>
+          <div><dt>三维动画</dt><dd><strong>3</strong> 年</dd></div>
+        </dl>
       </div>
 
       <div class="resume-grid">
-        <article class="resume-panel glass"><p class="eyebrow">EXPERIENCE</p><h3>工作经历</h3>
-          <div class="timeline">
-            <div><time>2023.01 — 至今</time><h4>峨眉山市渴望热望艺术创作中心</h4><p class="role">视频动态设计师</p><p>负责服装三维建模、材质灯光渲染、宣传动画及 AI 视频全流程制作；独立完成脚本、画面生成、镜头优化与场景搭建，适配抖音、快手、视频号、小红书等平台。</p></div>
-            <div><time>2022.04 — 2022.12</time><h4>四川仕多德网络科技有限公司</h4><p class="role">电商设计师</p><p>负责电商平台视觉设计，以 PS、AI、C4D 完成产品图、三维建模、详情页与运营活动宣传物料。</p></div>
-            <div><time>2021.10 — 2022.04</time><h4>成都先胜信息科技有限公司</h4><p class="role">视觉设计</p><p>完成海报、详情页、Banner 及多风格平面内容，并负责节日视觉的持续更新。</p></div>
+        <section class="resume-row profile-work" aria-labelledby="work-title">
+          <h3 id="work-title" tabindex="-1">工作经历</h3>
+          <ol class="timeline" role="list">
+            <li>
+              <div class="resume-entry"><h4>视频动态设计师</h4><p class="resume-date"><time datetime="2023-01">2023.01</time> — 至今</p></div>
+              <p class="resume-org">峨眉山市渴望热望艺术创作中心</p>
+              <p class="resume-text">负责服装建模、灯光渲染与宣传动画。独立完成 AI 视频的脚本、画面生成和镜头优化，适配短视频平台。</p>
+            </li>
+            <li>
+              <div class="resume-entry"><h4>电商设计师</h4><p class="resume-date"><time datetime="2022-04">2022.04</time> — <time datetime="2022-12">2022.12</time></p></div>
+              <p class="resume-org">四川仕多德网络科技有限公司</p>
+              <p class="resume-text">制作产品图、三维模型、商品详情页和电商活动物料。</p>
+            </li>
+            <li>
+              <div class="resume-entry"><h4>视觉设计</h4><p class="resume-date"><time datetime="2021-10">2021.10</time> — <time datetime="2022-04">2022.04</time></p></div>
+              <p class="resume-org">成都先胜信息科技有限公司</p>
+              <p class="resume-text">制作海报、详情页和横幅，持续更新节日视觉。</p>
+            </li>
+          </ol>
+        </section>
+        <div class="resume-side">
+          <section class="resume-row profile-skills" aria-labelledby="skills-title">
+            <h3 id="skills-title" tabindex="-1">专业能力</h3>
+            <dl class="resume-tools">
+              <div>
+                <dt>视觉设计</dt>
+                <dd><span class="skill-level">熟练</span><span class="skill-meter" aria-hidden="true"></span><span class="skill-tools">Photoshop · Illustrator</span></dd>
+              </div>
+              <div>
+                <dt>动态与三维</dt>
+                <dd><span class="skill-level">熟练</span><span class="skill-meter" aria-hidden="true"></span><span class="skill-tools">After Effects · Cinema 4D · Marvelous Designer</span></dd>
+              </div>
+              <div>
+                <dt>生成影像</dt>
+                <dd><span class="skill-level">熟练</span><span class="skill-meter" aria-hidden="true"></span><span class="skill-tools">AI 视频 · AI 绘图</span></dd>
+              </div>
+            </dl>
+          </section>
+          <section class="resume-row profile-education" aria-labelledby="education-title">
+            <h3 id="education-title">教育经历</h3>
+            <div class="resume-education"><h4>成都东软学院</h4><p class="resume-text">本科 · 艺术与科技</p><p class="resume-date"><time datetime="2018">2018</time> — <time datetime="2022">2022</time></p></div>
+          </section>
+        </div>
+        <section class="resume-row profile-contact" aria-labelledby="contact-title">
+          <div><h3 id="contact-title">联系我</h3><p class="profile-meta"><span>2364404229@qq.com</span><span>微信 19950126972</span></p></div>
+          <div class="contact-actions">
+            <a class="button primary" href="mailto:2364404229@qq.com"><span class="button-text">发送邮件</span><span class="button-key" aria-hidden="true"><svg viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span></a>
+            <button class="button button-fill copy-wechat" type="button" data-copy="19950126972"><span class="button-text">复制微信</span><span class="button-key" aria-hidden="true"><svg class="copy-icon" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><svg class="check-icon" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></svg></span></button>
           </div>
-        </article>
-        <aside class="resume-side">
-          <article class="resume-panel glass"><p class="eyebrow">EDUCATION</p><h3>教育经历</h3><h4>成都东软学院</h4><p>本科 · 艺术与科技</p><time>2018 — 2022</time></article>
-          <article class="resume-panel glass"><p class="eyebrow">TOOLBOX</p><h3>专业能力</h3><div class="tags"><span>Photoshop</span><span>Illustrator</span><span>After Effects</span><span>Cinema 4D</span><span>Marvelous Designer</span><span>AI Video</span><span>AI Image</span></div></article>
-        </aside>
+        </section>
       </div>
     </section>
   </main>

@@ -1,12 +1,14 @@
-const CACHE = 'xbj-portfolio-shell-v29';
+const CACHE = 'xbj-portfolio-shell-v40';
 const SHELL = [
   './',
   './index.html',
-  './styles.css?v=sequence-5',
+  './styles.css?v=sequence-16',
   './assets.js?v=sequence-2',
   './vendor/anime-4.5.0.umd.min.js',
-  './chapter-objects.js?v=sequence-5',
-  './app.js?v=sequence-5'
+  './vendor/three-0.160.1.min.js',
+  './chapter-objects.js?v=sequence-15',
+  './app.js?v=sequence-16',
+  ...['aigc', 'three-d', 'shop', 'brand-ip', 'profile'].map(id => `./media/chapter-icons/${id}.webp?v=blue-glass-3`)
 ];
 
 self.addEventListener('install', event => {

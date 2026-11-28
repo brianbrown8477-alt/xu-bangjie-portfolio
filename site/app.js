@@ -228,13 +228,8 @@ function renderVideoCollections(items, container) {
       $('p', card).textContent = item.type;
       $('time', card).textContent = timecode(item.duration);
       const frame = $('.media-frame', card);
-      if (item.width > 0 && item.height > 0) {
-        if (orientation === 'portrait') {
-          const ratioError = Math.abs(item.width / item.height / (9 / 16) - 1);
-          frame.classList.toggle('is-matted', ratioError > .025);
-        } else {
-          frame.style.setProperty('--video-ratio', `${item.width} / ${item.height}`);
-        }
+      if (orientation === 'landscape' && item.width > 0 && item.height > 0) {
+        frame.style.setProperty('--video-ratio', `${item.width} / ${item.height}`);
       }
       createPlayer(frame, item);
       grid.append(card);
@@ -630,7 +625,7 @@ function setupPageMotion() {
       });
     }
   }, { rootMargin: '0px 0px -6% 0px', threshold: .12 });
-  $$('.section-heading, .profile-lead').forEach(target => observer.observe(target));
+  $$('.section-heading').forEach(target => observer.observe(target));
 }
 
 async function init() {
@@ -668,7 +663,7 @@ async function init() {
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-5').catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-16').catch(() => {}));
 }
 
 init();
