@@ -88,10 +88,16 @@ function normalImage(img, path, fullSize = false) {
 
 function createPlayer(frame, item, featured = false) {
   const video = document.createElement('video');
-  const getSources = () => featured ? [`${item.src}?v=1080`] : videoSources(item.src);
-  video.poster = featured ? `${item.poster}?v=1080` : localAsset(item.poster);
+  const desktopCover = `${item.src}?v=1080`;
+  const getSources = () => {
+    if (!featured) return videoSources(item.src);
+    const cover = localAsset(item.src);
+    return cover === item.src ? [desktopCover] : [cover, desktopCover];
+  };
+  const poster = localAsset(item.poster);
+  video.poster = featured && poster === item.poster ? `${poster}?v=1080` : poster;
   video.setAttribute('aria-label', item.title);
-  video.muted = true;
+  video.defaultMuted = video.muted = true;
   video.playsInline = true;
   video.preload = 'none';
   video.loop = true;
@@ -148,20 +154,28 @@ function createPlayer(frame, item, featured = false) {
     setStatus('');
   }
 
-  async function start(silent = false) {
+  async function playSource(silent) {
+    const attempt = ++generation;
+    try {
+      await video.play();
+    } catch (error) {
+      if (generation !== attempt || video.error || error.name === 'AbortError') return;
+      pause();
+      if (!silent) setStatus('点击播放重试');
+    }
+  }
+
+  let silentStart = false;
+  function start(silent = false) {
     videos.forEach(player => { if (player.video !== video) player.pause(); });
     requested = true;
-    const attempt = ++generation;
+    silentStart = silent;
     if (!video.hasAttribute('src') || video.error) {
       sources = getSources();
       sourceIndex = 0;
       loadSource();
     }
-    try {
-      await video.play();
-    } catch (error) {
-      if (!silent && generation === attempt && !video.error && error.name !== 'AbortError') setStatus('点击播放重试');
-    }
+    return playSource(silentStart);
   }
 
   function toggle() {
@@ -205,7 +219,7 @@ function createPlayer(frame, item, featured = false) {
     if (sourceIndex + 1 < sources.length) {
       sourceIndex++;
       loadSource();
-      if (requested) video.play().catch(() => {});
+      if (requested) playSource(silentStart);
     } else {
       pause();
       setStatus('视频暂时无法播放，点击重试');
@@ -258,48 +272,92 @@ function setupVideoVisibility() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) videos.forEach(player => player.pause()); });
 }
 
-function bindSwipe(target, advance, preview) {
+function bindHorizontalDrag(target, { move, finish, mouse = true }) {
   let gesture;
   let suppressClick = false;
 
-  target.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
+  function begin(id, x, y, type) {
     suppressClick = false;
-    gesture = { x: event.clientX, y: event.clientY, id: event.pointerId, dragging: false };
-  });
-  target.addEventListener('pointermove', event => {
-    if (gesture?.id !== event.pointerId) return;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
-    if (!gesture.dragging) {
-      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) gesture = null;
-      if (!gesture || Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
-      gesture.dragging = true;
-      if (event.pointerType === 'mouse') target.setPointerCapture(event.pointerId);
-    }
-    preview(dx, true);
-  });
-
-  function finish(event) {
-    if (gesture?.id !== event.pointerId) return;
-    if (event.type === 'lostpointercapture' && event.target !== target) return;
-    const { x, dragging } = gesture;
-    gesture = null;
-    if (!dragging) return;
-    suppressClick = true;
-    preview(0, false);
-    const dx = event.clientX - x;
-    const threshold = Math.min(46, Math.max(28, target.clientWidth * .17));
-    if (event.type === 'pointerup' && Math.abs(dx) >= threshold) advance(dx < 0 ? 1 : -1);
+    gesture = { id, x, y, type, axis: null, dx: 0 };
   }
 
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, finish);
+  function update(x, y, canCancel = true) {
+    const dx = x - gesture.x;
+    const dy = y - gesture.y;
+    if (!gesture.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 4) {
+      gesture.axis = canCancel && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    gesture.dx = dx;
+    return gesture.axis === 'x';
+  }
+
+  function end(commit) {
+    const ended = gesture;
+    gesture = null;
+    if (ended?.axis !== 'x') return;
+    suppressClick = true;
+    finish(ended.dx, commit);
+  }
+
+  // Cancel horizontal touch moves before native scrolling takes over. Leave vertical moves and pinch zoom to the browser.
+  target.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) return end(false);
+    const touch = event.changedTouches[0];
+    begin(touch.identifier, touch.clientX, touch.clientY, 'touch');
+  }, { passive: true });
+  target.addEventListener('touchmove', event => {
+    if (gesture?.type !== 'touch') return;
+    if (event.touches.length !== 1) return end(false);
+    const touch = event.changedTouches[0];
+    if (gesture.id !== touch.identifier || !update(touch.clientX, touch.clientY, event.cancelable)) return;
+    if (!event.cancelable) return end(false);
+    event.preventDefault();
+    move(gesture.dx);
+  }, { passive: false });
+  target.addEventListener('touchend', event => {
+    if (gesture?.type !== 'touch' || ![...event.changedTouches].some(touch => touch.identifier === gesture.id)) return;
+    if (gesture.axis === 'x' && event.cancelable) event.preventDefault();
+    end(true);
+  }, { passive: false });
+  target.addEventListener('touchcancel', () => { if (gesture?.type === 'touch') end(false); });
+
+  target.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch') return;
+    suppressClick = false;
+    if (mouse || event.pointerType === 'pen') begin(event.pointerId, event.clientX, event.clientY, 'pointer');
+  });
+  target.addEventListener('pointermove', event => {
+    if (gesture?.type !== 'pointer' || gesture.id !== event.pointerId) return;
+    const wasDragging = gesture.axis === 'x';
+    if (!update(event.clientX, event.clientY)) return;
+    if (!wasDragging) target.setPointerCapture(event.pointerId);
+    move(gesture.dx);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) {
+    target.addEventListener(type, event => {
+      if (gesture?.type !== 'pointer' || gesture.id !== event.pointerId) return;
+      if (type === 'lostpointercapture' && event.target !== target) return;
+      if (type === 'pointerleave' && gesture.axis === 'x') return;
+      end(type === 'pointerup');
+    });
+  }
   target.addEventListener('click', event => {
     if (!event.detail || !suppressClick) return;
     suppressClick = false;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
   }, true);
+}
+
+function bindSwipe(target, advance, preview) {
+  bindHorizontalDrag(target, {
+    move: dx => preview(dx, true),
+    finish(dx, commit) {
+      preview(0, false);
+      const threshold = Math.min(46, Math.max(28, target.clientWidth * .17));
+      if (commit && Math.abs(dx) >= threshold) advance(dx < 0 ? 1 : -1);
+    },
+  });
 }
 
 function showSwipe(element, distance, active) {
@@ -674,7 +732,7 @@ async function init() {
   setupViewer();
   setupCopy();
   setupPointerLight();
-  window.setupChapterObjects?.(reducedMotion);
+  window.setupChapterObjects?.(reducedMotion, bindHorizontalDrag);
   const syncNavigation = setupNavigation();
   const reel = $('#hero-media');
   try {
@@ -691,7 +749,8 @@ async function init() {
     setupVideoVisibility();
     setupPageMotion();
     syncNavigation();
-    if (!preferSmallMedia() && !reducedMotion.matches && reel.getBoundingClientRect().top < innerHeight && reel.getBoundingClientRect().bottom > 0) hero.start(true);
+    const coverRect = reel.getBoundingClientRect();
+    if (!document.hidden && !reducedMotion.matches && coverRect.top < innerHeight && coverRect.bottom > 0) hero.start(true);
   } catch (error) {
     console.error(error);
     $$('#aigc-grid, #three-d-grid, #shop-grid, #brand-grid').forEach(container => {
@@ -704,7 +763,7 @@ async function init() {
 }
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-17').catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=sequence-18').catch(() => {}));
 }
 
 init();

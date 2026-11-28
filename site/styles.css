@@ -163,7 +163,9 @@ p, h1, h2, h3, h4, dl, dd, figure { margin: 0; }
 .chapter-object.is-live canvas { display: block; }
 .chapter-object.is-live img { display: none; }
 .chapter-object:disabled { cursor: default; }
-.chapter-object:active canvas { scale: .96; }
+@media (hover: hover) and (pointer: fine) {
+  .chapter-object:active canvas { scale: .96; }
+}
 .video-collection { display: grid; gap: 37px; }
 .video-subheading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; color: var(--secondary); }
 .video-subheading h3 { font-size: 15px; }
